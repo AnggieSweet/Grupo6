@@ -1,0 +1,51 @@
+{
+  "name": "OmniOps - Flujo Adicional A2A Reserva Express Carrier (n8n)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "a2a/carrier-booking",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a2a-webhook-in",
+      "name": "A2A Task Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst params = body.params || {};\nconst input = params.input || {};\nconst orderId = input.order_id || 'ORD-9041';\nconst originCd = input.origin_cd || 'CD-VALPARAISO';\nreturn [{\n  json: {\n    jsonrpc: '2.0',\n    id: body.id || 'n8n-a2a-1',\n    result: {\n      status: 'completed',\n      specialist_agent: 'n8n-Carrier-Dispatch-Coordinator',\n      booking_code: `AWB-${orderId}-AIR24`,\n      origin_cd: originCd,\n      carrier: 'CARRIER-ANDINO',\n      estimated_pickup_minutes: 45\n    }\n  }\n}];"
+      },
+      "id": "a2a-dispatch-calc",
+      "name": "Assign Express Air Waybill",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "a2a-webhook-out",
+      "name": "Return A2A Artifact",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [760, 300]
+    }
+  ],
+  "connections": {
+    "A2A Task Webhook": {
+      "main": [[{ "node": "Assign Express Air Waybill", "type": "main", "index": 0 }]]
+    },
+    "Assign Express Air Waybill": {
+      "main": [[{ "node": "Return A2A Artifact", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

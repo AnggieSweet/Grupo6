@@ -1,0 +1,42 @@
+services:
+  specialist-a2a:
+    build: .
+    container_name: omniops-specialist-a2a
+    command: ["uvicorn", "app.agents.specialist_a2a:specialist_app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    environment:
+      - SPECIALIST_HOST=specialist-a2a
+      - SPECIALIST_PORT=8001
+      - SPECIALIST_A2A_URL=http://specialist-a2a:8001
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; r = httpx.get('http://127.0.0.1:8001/health'); assert r.status_code == 200"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  omniops-api:
+    build: .
+    container_name: omniops-principal-api
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      specialist-a2a:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - SPECIALIST_A2A_URL=http://specialist-a2a:8001
+      - GOOGLE_AUTH_MODE=google_oauth
+      - GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID:-}
+      - ALLOWED_GOOGLE_DOMAINS=${ALLOWED_GOOGLE_DOMAINS:-}
+      - ENABLE_VERTEX_LLM=true
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-forus-cl-ti-geminienterprise}
+      - VERTEX_LOCATION=${VERTEX_LOCATION:-global}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - SQLITE_DB_PATH=/srv/omniops/data/omniops.db
+      - EXECUTION_LOG_PATH=/srv/omniops/logs/executions.jsonl
+    volumes:
+      - ./data:/srv/omniops/data
+      - ./logs:/srv/omniops/logs

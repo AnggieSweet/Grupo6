@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: omniops-multiagent-system
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: GOOGLE_AUTH_MODE
+        value: google_oauth
+      - key: ENABLE_VERTEX_LLM
+        value: "true"
+      - key: GOOGLE_CLOUD_PROJECT
+        value: forus-cl-ti-geminienterprise
+      - key: VERTEX_LOCATION
+        value: global
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-2.5-flash-lite
+      # Credenciales de Vertex (cuenta de servicio) y token secundario: solo como secretos del panel, nunca en el repo.
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        sync: false
+      - key: API_BEARER_TOKEN
+        sync: false
+      - key: ENABLE_RESPONSE_CACHE
+        value: "true"
+      - key: HITL_REFUND_THRESHOLD_USD
+        value: "300.0"
+      - key: MAX_REACT_ITERATIONS
+        value: "10"

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OmniOps Retail Hub</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f6fb; color: #172033; }
+    .shell { max-width: 1050px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 24px 20px 14px; }
+    h1 { margin: 0 0 6px; font-size: 1.45rem; }
+    header p { margin: 0; color: #61708a; }
+    .panel { background: white; border: 1px solid #dce3ef; border-radius: 14px; box-shadow: 0 5px 18px #1720330d; }
+    .settings { padding: 14px 16px; display: grid; gap: 10px; margin: 0 20px 16px; }
+    label { font-size: .82rem; font-weight: 700; color: #53617a; }
+    input, textarea, button { font: inherit; }
+    input { width: 100%; border: 1px solid #c9d3e3; border-radius: 8px; padding: 10px; }
+    input:focus, textarea:focus { outline: 2px solid #8bb9ff; border-color: #367ce6; }
+    .hint { font-size: .78rem; color: #71809a; }
+    .chat { flex: 1; margin: 0 20px; padding: 18px; min-height: 380px; }
+    #messages { display: grid; gap: 14px; }
+    .message { max-width: 88%; padding: 12px 14px; border-radius: 12px; white-space: pre-wrap; line-height: 1.45; }
+    .user { justify-self: end; background: #e4efff; }
+    .agent { justify-self: start; background: #f5f7fb; border: 1px solid #e2e7f0; }
+    .meta { margin-top: 10px; color: #62718b; font-size: .76rem; }
+    .composer { margin: 16px 20px 24px; display: flex; gap: 10px; align-items: end; }
+    textarea { flex: 1; resize: vertical; min-height: 48px; max-height: 160px; border: 1px solid #c9d3e3; border-radius: 10px; padding: 12px; }
+    button { border: 0; border-radius: 9px; padding: 12px 18px; background: #1769d2; color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    details { margin-top: 8px; font-size: .78rem; }
+    pre { overflow: auto; background: #172033; color: #e9effa; padding: 10px; border-radius: 8px; }
+    .error { color: #a52b2b; }
+    @media (max-width: 650px) { .composer { align-items: stretch; flex-direction: column; } .message { max-width: 100%; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <h1>OmniOps Retail Hub</h1>
+      <p>Asistente multiagente para logística, inventario y postventa</p>
+    </header>
+
+    <section class="panel settings">
+      <label for="token">Token OAuth de Google (no se guarda)</label>
+      <input id="token" type="password" autocomplete="off" placeholder="Pega aquí gcloud auth print-access-token">
+      <span class="hint">Para obtenerlo localmente: <code>gcloud auth print-access-token</code>. El token solo se envía a esta API.</span>
+    </section>
+
+    <section class="panel chat">
+      <div id="messages">
+        <div class="message agent">Hola. Puedo analizar atrasos, consultar inventario, revisar políticas y gestionar solicitudes de postventa. ¿Qué necesitas?</div>
+      </div>
+    </section>
+
+    <form class="composer" id="composer">
+      <textarea id="query" required placeholder="Ejemplo: Mis notebooks para la minera no han llegado, ¿qué hacemos?"></textarea>
+      <button id="send" type="submit">Enviar</button>
+    </form>
+  </main>
+
+  <script>
+    const token = document.querySelector("#token");
+    const query = document.querySelector("#query");
+    const messages = document.querySelector("#messages");
+    const send = document.querySelector("#send");
+    const sessionId = `web-chat-${crypto.randomUUID()}`;
+
+    function normalizeToken(value) {
+      let raw = value.trim();
+      if (raw.startsWith("{")) {
+        try {
+          raw = JSON.parse(raw).access_token || raw;
+        } catch (_) {
+          // Keep the original value so the API can return its normal auth error.
+        }
+      }
+      raw = raw.replace(/^Bearer\s+/i, "").trim();
+      return raw.replace(/\s+/g, "");
+    }
+
+    function addMessage(text, kind, meta = "", details = null) {
+      const box = document.createElement("div");
+      box.className = `message ${kind}`;
+      box.textContent = text;
+      if (meta) {
+        const info = document.createElement("div");
+        info.className = "meta";
+        info.textContent = meta;
+        box.appendChild(info);
+      }
+      if (details) {
+        const disclosure = document.createElement("details");
+        disclosure.innerHTML = "<summary>Ver trazabilidad técnica</summary>";
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(details, null, 2);
+        disclosure.appendChild(pre);
+        box.appendChild(disclosure);
+      }
+      messages.appendChild(box);
+      box.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+
+    document.querySelector("#composer").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = query.value.trim();
+      if (!text) return;
+      const bearerToken = normalizeToken(token.value);
+      if (!bearerToken) {
+        addMessage("Falta el token OAuth. Pégalo en el campo superior antes de enviar.", "agent", "Error de autenticación");
+        return;
+      }
+
+      addMessage(text, "user");
+      query.value = "";
+      send.disabled = true;
+      try {
+        const response = await fetch("/api/v1/query", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${bearerToken}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ query: text, session_id: sessionId, bypass_cache: true })
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
+        const tools = (body.react_steps || []).map(step => step.tool_name).filter(Boolean);
+        const meta = `Ruta: ${body.selected_route} · Modelo: ${body.resilience?.llm_model_used || "fallback"} · request_id: ${body.request_id}`;
+        addMessage(body.answer || "El agente no devolvió una respuesta.", "agent", meta, {
+          status: body.status,
+          selected_route: body.selected_route,
+          stop_condition: body.stop_condition,
+          tools,
+          request_id: body.request_id,
+          resilience: body.resilience
+        });
+      } catch (error) {
+        addMessage(`No se pudo procesar la consulta: ${error.message}`, "agent", "Error", { error: error.message });
+      } finally {
+        send.disabled = false;
+        query.focus();
+      }
+    });
+  </script>
+</body>
+</html>
